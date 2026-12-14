@@ -1,0 +1,8 @@
+target/
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+src/main/java/com/gx/accountservice/api/
+src/main/java/com/gx/accountservice/model/
