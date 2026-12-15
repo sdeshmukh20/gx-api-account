@@ -1,0 +1,16 @@
+# Git and IDE metadata
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+
+# macOS
+.DS_Store
+
+# Maven build cache
+pom.xml.next
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+release.properties
