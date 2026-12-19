@@ -11,6 +11,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @Component
 public class RequestCorrelationFilter extends OncePerRequestFilter {
@@ -26,7 +28,12 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
 
         long startedAt = System.nanoTime();
         MDC.put("request-id", requestId);
-        MDC.put("user-id", "anonymous");
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String userId = authentication != null && authentication.isAuthenticated()
+                && !"anonymousUser".equals(authentication.getName())
+                ? authentication.getName()
+                : "anonymous";
+        MDC.put("user-id", userId);
         MDC.put("trace-id", "");
         MDC.put("span-id", "");
         response.setHeader("X-Request-ID", requestId);
@@ -34,9 +41,14 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
         try {
             filterChain.doFilter(request, response);
         } finally {
+            Authentication authenticationAtCompletion = SecurityContextHolder.getContext().getAuthentication();
+            String completedUserId = authenticationAtCompletion != null && authenticationAtCompletion.isAuthenticated()
+                    && !"anonymousUser".equals(authenticationAtCompletion.getName())
+                    ? authenticationAtCompletion.getName()
+                    : "anonymous";
             long durationMs = (System.nanoTime() - startedAt) / 1_000_000;
-            LOG.info("level=INFO service=gx-api-account request-id={} user-id=anonymous trace-id= span-id= method={} path={} status={} duration-ms={} event=http_request_completed",
-                    requestId, request.getMethod(), request.getRequestURI(), response.getStatus(), durationMs);
+            LOG.info("level=INFO service=gx-api-account request-id={} user-id={} trace-id= span-id= method={} path={} status={} duration-ms={} event=http_request_completed",
+                    requestId, completedUserId, request.getMethod(), request.getRequestURI(), response.getStatus(), durationMs);
             MDC.clear();
         }
     }
