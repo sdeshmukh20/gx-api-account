@@ -61,4 +61,14 @@ class PublicDashboardIntegrationTest {
             .andExpect(status().isNotFound())
             .andExpect(header().string("X-Request-ID", "negative-route-003"));
     }
+
+    @Test
+    void protectedAccountRouteRequiresBearerToken() throws Exception {
+        mockMvc.perform(get("/api/account/profile")
+                .header("X-Request-ID", "protected-negative-013")
+                .accept("application/json"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("X-Request-ID", "protected-negative-013"))
+            .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+    }
 }
