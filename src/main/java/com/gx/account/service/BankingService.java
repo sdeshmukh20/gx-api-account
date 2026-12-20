@@ -70,35 +70,17 @@ public class BankingService {
         }
     }
 
-    @Transactional
-    private BankCustomer reconcileCustomer(String subjectId) {
-        BankCustomer existing = customers.findById(subjectId).orElse(null);
-        if (existing != null) {
-            ensureInitialAccount(existing);
-            return existing;
-        }
-
-        CustomerIdentity identity = identityClient.findBySubjectId(subjectId).orElseThrow(
-                () -> new BusinessException(ErrorCode.NOT_FOUND, "customerSubjectId",
-                        "Registered customer not found for this subject ID."));
-        if (!identity.enabled()) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
-        }
-        if (!identity.customerRole()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId",
-                    "The subject ID must belong to a CUSTOMER.");
-        }
-
-        String bankingKey = "GX-CUSTOMER-" + identity.subjectId();
-        BankCustomer reconciled = customers.save(new BankCustomer(identity.subjectId(), bankingKey, CustomerRole.CUSTOMER));
-        ensureInitialAccount(reconciled);
-        return reconciled;
-    }
-
+    @Transactional(readOnly = true)
     private BankCustomer requireUnlockedCustomer(String subjectId) {
-        BankCustomer customer = reconcileCustomer(subjectId);
+        BankCustomer customer = customers.findById(subjectId).orElseThrow(
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "customerSubjectId",
+                        "Registered reconciled customer not found for this subject ID."));
         if (customer.isLocked()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
+        }
+        if (customer.getRole() != CustomerRole.CUSTOMER) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId",
+                    "The subject ID must belong to a CUSTOMER.");
         }
         return customer;
     }
@@ -112,15 +94,6 @@ public class BankingService {
         throw new BusinessException(ErrorCode.CONFLICT, "accountNumber");
     }
 
-    private void ensureInitialAccount(BankCustomer customer) {
-        if (!accounts.findByCustomerSubjectId(customer.getSubjectId()).isEmpty()) return;
-        AccountEntity account = accounts.save(new AccountEntity(generateAccountNumber(), customer.getSubjectId()));
-        if (account != null) {
-            auditRecords.save(new AuditRecord(customer.getSubjectId(), account.getAccountNumber(),
-                    "ACCOUNT_AUTO_CREATE", "First-registration account reconciliation", MDC.get("request-id")));
-        }
-    }
-
     @Transactional
     public AccountEntity createAccount(Authentication authentication, String customerSubjectId) {
         requireRole(authentication, "ADMIN");
@@ -129,9 +102,15 @@ public class BankingService {
         }
         BankCustomer target = customers.findById(customerSubjectId).orElse(null);
         if (target == null) {
-            target = reconcileCustomer(customerSubjectId);
-            List<AccountEntity> initial = accounts.findByCustomerSubjectId(customerSubjectId);
-            if (!initial.isEmpty()) return initial.get(0);
+            com.gx.account.identity.CustomerIdentity identity = identityClient.findBySubjectId(customerSubjectId).orElseThrow(
+                    () -> new BusinessException(ErrorCode.NOT_FOUND, "customerSubjectId", "Registered customer not found for this subject ID."));
+            if (!identity.enabled()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
+            }
+            if (!identity.customerRole()) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId", "The subject ID must belong to a CUSTOMER.");
+            }
+            target = customers.save(new BankCustomer(identity.subjectId(), "GX-CUSTOMER-" + identity.subjectId(), CustomerRole.CUSTOMER));
         }
         if (target.getRole() != CustomerRole.CUSTOMER) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId", "The subject ID must belong to a CUSTOMER.");

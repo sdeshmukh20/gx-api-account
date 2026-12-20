@@ -4,10 +4,12 @@ import jakarta.ws.rs.NotFoundException;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,26 +34,79 @@ public class KeycloakCustomerIdentityClient implements CustomerIdentityClient {
         this.adminPassword = adminPassword;
     }
 
-    @Override
-    public Optional<CustomerIdentity> findBySubjectId(String subjectId) {
-        try (Keycloak keycloak = KeycloakBuilder.builder()
+    private Keycloak keycloak() {
+        return KeycloakBuilder.builder()
                 .serverUrl(serverUrl)
                 .realm(adminRealm)
                 .username(adminUsername)
                 .password(adminPassword)
                 .clientId("admin-cli")
                 .grantType(OAuth2Constants.PASSWORD)
-                .build()) {
+                .build();
+    }
+
+    private CustomerIdentity identity(UserRepresentation user) {
+        List<RoleRepresentation> roles = new ArrayList<>();
+        try (Keycloak keycloak = keycloak()) {
+            roles.addAll(keycloak.realm(realm).users().get(user.getId()).roles().realmLevel().listAll());
+        }
+        boolean customerRole = roles.stream().anyMatch(role -> "CUSTOMER".equals(role.getName()));
+        boolean adminRole = roles.stream().anyMatch(role -> "ADMIN".equals(role.getName()));
+        return new CustomerIdentity(user.getId(), user.getUsername(), user.getEmail(),
+                user.getFirstName(), user.getLastName(), customerRole, adminRole,
+                Boolean.TRUE.equals(user.isEnabled()), !Boolean.TRUE.equals(user.isEnabled()));
+    }
+
+    @Override
+    public Optional<CustomerIdentity> findBySubjectId(String subjectId) {
+        try (Keycloak keycloak = keycloak()) {
             try {
                 UserRepresentation user = keycloak.realm(realm).users().get(subjectId).toRepresentation();
-                List<String> realmRoles = user.getRealmRoles();
-                boolean customerRole = realmRoles != null && realmRoles.contains("CUSTOMER")
-                        && !realmRoles.contains("ADMIN");
-                boolean enabled = Boolean.TRUE.equals(user.isEnabled());
-                return Optional.of(new CustomerIdentity(user.getId(), customerRole, enabled, !enabled));
+                return Optional.of(identity(user));
             } catch (NotFoundException ignored) {
                 return Optional.empty();
             }
+        }
+    }
+
+    @Override
+    public List<CustomerIdentity> findPendingUsers() {
+        List<CustomerIdentity> pending = new ArrayList<>();
+        try (Keycloak keycloak = keycloak()) {
+            for (UserRepresentation user : keycloak.realm(realm).users().list()) {
+                CustomerIdentity identity = identity(user);
+                if (identity.enabled() && !identity.adminRole() && !identity.customerRole()) {
+                    pending.add(identity);
+                }
+            }
+        }
+        return pending;
+    }
+
+    @Override
+    public Optional<CustomerIdentity> findPendingUserBySubjectId(String subjectId) {
+        return findBySubjectId(subjectId).filter(identity -> identity.enabled()
+                && !identity.adminRole() && !identity.customerRole());
+    }
+
+    @Override
+    public synchronized void assignRole(String subjectId, String role) {
+        try (Keycloak keycloak = keycloak()) {
+            var userRoles = keycloak.realm(realm).users().get(subjectId).roles().realmLevel();
+            RoleRepresentation customer = keycloak.realm(realm).roles().get("CUSTOMER").toRepresentation();
+            RoleRepresentation admin = keycloak.realm(realm).roles().get("ADMIN").toRepresentation();
+            List<RoleRepresentation> conflicting = "CUSTOMER".equals(role)
+                    ? List.of(admin) : List.of(customer);
+
+            userRoles.remove(conflicting);
+            try {
+                userRoles.add(List.of("CUSTOMER".equals(role) ? customer : admin));
+            } catch (RuntimeException assignmentFailure) {
+                userRoles.add(conflicting);
+                throw assignmentFailure;
+            }
+        } catch (NotFoundException ignored) {
+            throw new IllegalArgumentException("subjectId", ignored);
         }
     }
 }

@@ -90,16 +90,31 @@ class BankingServiceTest {
     }
 
     @Test
-    void customerIsReconciledFromKeycloakAndGetsInitialAccount() {
+    void customerWithoutReconciledBankCustomerIsDeniedWithoutCreatingData() {
+        when(customers.findById("customer-new")).thenReturn(Optional.empty());
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.getCustomerAccounts(authentication("customer-new", "CUSTOMER")));
+
+        assertEquals(ErrorCode.NOT_FOUND, error.getErrorCode());
+        assertEquals("customerSubjectId", error.getField());
+        verify(customers, never()).save(any(BankCustomer.class));
+        verify(accounts, never()).save(any(AccountEntity.class));
+    }
+
+    @Test
+    void adminCreatesAccountAndReconcilesAssignedCustomer() {
         when(customers.findById("customer-new")).thenReturn(Optional.empty());
         when(identityClient.findBySubjectId("customer-new"))
-                .thenReturn(Optional.of(new CustomerIdentity("customer-new", true, true, false)));
+                .thenReturn(Optional.of(new CustomerIdentity("customer-new", "customer-new", null, null, null,
+                        true, false, true, false)));
         when(customers.save(any(BankCustomer.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(accounts.findByCustomerSubjectId("customer-new")).thenReturn(List.of());
+        when(accounts.findByAccountNumber(any())).thenReturn(Optional.empty());
         when(accounts.save(any(AccountEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.getCustomerAccounts(authentication("customer-new", "CUSTOMER"));
+        AccountEntity account = service.createAccount(authentication("admin-1", "ADMIN"), "customer-new");
 
+        assertEquals("customer-new", account.getCustomerSubjectId());
         verify(customers).save(any(BankCustomer.class));
         verify(accounts).save(any(AccountEntity.class));
     }
