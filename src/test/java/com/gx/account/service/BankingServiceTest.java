@@ -2,6 +2,8 @@ package com.gx.account.service;
 
 import com.gx.account.exception.BusinessException;
 import com.gx.account.exception.ErrorCode;
+import com.gx.account.identity.CustomerIdentity;
+import com.gx.account.identity.CustomerIdentityClient;
 import com.gx.account.model.*;
 import com.gx.account.repository.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +25,7 @@ class BankingServiceTest {
     private AccountRepository accounts;
     private BeneficiaryRepository beneficiaries;
     private AuditRecordRepository audits;
+    private CustomerIdentityClient identityClient;
     private BankingService service;
 
     @BeforeEach
@@ -31,7 +34,8 @@ class BankingServiceTest {
         accounts = mock(AccountRepository.class);
         beneficiaries = mock(BeneficiaryRepository.class);
         audits = mock(AuditRecordRepository.class);
-        service = new BankingService(customers, accounts, beneficiaries, audits);
+        identityClient = mock(CustomerIdentityClient.class);
+        service = new BankingService(customers, accounts, beneficiaries, audits, identityClient);
     }
 
     private JwtAuthenticationToken authentication(String subject, String role) {
@@ -83,5 +87,20 @@ class BankingServiceTest {
                 () -> service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
                         "Payee", "Holder", "123", "GXBK0000001", "Home"));
         assertEquals(ErrorCode.VALIDATION_FAILED, error.getErrorCode());
+    }
+
+    @Test
+    void customerIsReconciledFromKeycloakAndGetsInitialAccount() {
+        when(customers.findById("customer-new")).thenReturn(Optional.empty());
+        when(identityClient.findBySubjectId("customer-new"))
+                .thenReturn(Optional.of(new CustomerIdentity("customer-new", true, true, false)));
+        when(customers.save(any(BankCustomer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accounts.findByCustomerSubjectId("customer-new")).thenReturn(List.of());
+        when(accounts.save(any(AccountEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.getCustomerAccounts(authentication("customer-new", "CUSTOMER"));
+
+        verify(customers).save(any(BankCustomer.class));
+        verify(accounts).save(any(AccountEntity.class));
     }
 }

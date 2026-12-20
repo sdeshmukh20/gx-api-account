@@ -8,6 +8,7 @@ public enum ErrorCode {
     UNAUTHORIZED("ER_401", "Authentication required", HttpStatus.UNAUTHORIZED),
     FORBIDDEN("ER_403", "Access denied", HttpStatus.FORBIDDEN),
     NOT_FOUND("ER_404", "Resource not found", HttpStatus.NOT_FOUND),
+    REGISTERED_CUSTOMER_NOT_FOUND("ER_404_CUSTOMER", "Registered customer not found", HttpStatus.NOT_FOUND),
     CONFLICT("ER_409", "Resource conflict", HttpStatus.CONFLICT),
     INTERNAL_ERROR("ER_500", "An unexpected error occurred", HttpStatus.INTERNAL_SERVER_ERROR),
     METHOD_NOT_ALLOWED("ER_405", "Method not allowed", HttpStatus.METHOD_NOT_ALLOWED);

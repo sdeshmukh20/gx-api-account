@@ -72,9 +72,15 @@ public class SecurityConfig {
         OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(issuerUri);
         OAuth2TokenValidator<Jwt> withAudience = jwt -> {
             Object claim = jwt.getClaims().get("aud");
-            boolean valid = claim instanceof String
-                    ? audience.equals(claim)
-                    : claim instanceof Collection<?> values && values.contains(audience);
+            Object azp = jwt.getClaims().get("azp");
+            boolean valid = audience.equals(azp);
+            if (!valid) {
+                if (claim instanceof String) {
+                    valid = audience.equals(claim);
+                } else if (claim instanceof Collection<?> values) {
+                    valid = values.contains(audience);
+                }
+            }
             if (!valid) {
                 return OAuth2TokenValidatorResult.failure(new OAuth2Error(
                         "invalid_audience", "The required audience is missing", null));
