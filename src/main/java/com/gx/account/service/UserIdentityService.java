@@ -54,7 +54,7 @@ public class UserIdentityService {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "subjectId", "Subject ID is required.");
         }
         return identityClient.findPendingUserBySubjectId(subjectId).orElseThrow(
-                () -> new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Pending user not found."));
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Registered user is not pending or has no pending role request."));
     }
 
     public String assignRole(Authentication authentication, String subjectId, String role) {
@@ -67,7 +67,7 @@ public class UserIdentityService {
         }
 
         CustomerIdentity pending = identityClient.findPendingUserBySubjectId(subjectId).orElseThrow(
-                () -> new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Pending user not found."));
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Registered user is not pending or has no pending role request."));
         try {
             identityClient.assignRole(pending.subjectId(), role);
         } catch (IllegalArgumentException ex) {
