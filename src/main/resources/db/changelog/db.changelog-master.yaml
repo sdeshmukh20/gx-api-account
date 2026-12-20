@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/003-create-beneficiaries.yaml
   - include:
       file: db/changelog/004-create-audit.yaml
+  - include:
+      file: db/changelog/005-normalize-bank-customer-lock.yaml

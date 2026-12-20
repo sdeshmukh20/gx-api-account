@@ -16,7 +16,7 @@ public class BankCustomer {
     @Column(nullable = false, length = 16)
     private CustomerRole role;
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "BIT")
     private boolean locked;
 
     protected BankCustomer() {}
