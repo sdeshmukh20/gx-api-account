@@ -50,7 +50,7 @@ public class SecurityConfig {
                     response.setHeader("X-Request-ID", requestId);
                     response.setStatus(HttpStatus.UNAUTHORIZED.value());
                     response.setHeader("Content-Type", "application/json");
-                    response.getWriter().write("{\"error\":\"UNAUTHORIZED\"}");
+                    response.getWriter().write("{\"code\":\"ER_401\",\"message\":\"Authentication required\",\"requestId\":\"" + requestId + "\"}");
                 })
                 .accessDeniedHandler((request, response, exception) -> {
                     String requestId = request.getHeader("X-Request-ID");
@@ -60,7 +60,7 @@ public class SecurityConfig {
                     response.setHeader("X-Request-ID", requestId);
                     response.setStatus(HttpStatus.FORBIDDEN.value());
                     response.setHeader("Content-Type", "application/json");
-                    response.getWriter().write("{\"error\":\"FORBIDDEN\"}");
+                    response.getWriter().write("{\"code\":\"ER_403\",\"message\":\"Access denied\",\"requestId\":\"" + requestId + "\"}");
                 })
             );
         return http.build();

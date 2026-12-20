@@ -1,0 +1,87 @@
+package com.gx.account.service;
+
+import com.gx.account.exception.BusinessException;
+import com.gx.account.exception.ErrorCode;
+import com.gx.account.model.*;
+import com.gx.account.repository.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class BankingServiceTest {
+    private BankCustomerRepository customers;
+    private AccountRepository accounts;
+    private BeneficiaryRepository beneficiaries;
+    private AuditRecordRepository audits;
+    private BankingService service;
+
+    @BeforeEach
+    void setUp() {
+        customers = mock(BankCustomerRepository.class);
+        accounts = mock(AccountRepository.class);
+        beneficiaries = mock(BeneficiaryRepository.class);
+        audits = mock(AuditRecordRepository.class);
+        service = new BankingService(customers, accounts, beneficiaries, audits);
+    }
+
+    private JwtAuthenticationToken authentication(String subject, String role) {
+        Jwt jwt = Jwt.withTokenValue("token")
+                .header("alg", "RS256")
+                .subject(subject)
+                .claim("realm_access", Map.of("roles", List.of(role)))
+                .build();
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+    }
+
+    @Test
+    void adminCreatesInrAccountForExistingCustomer() {
+        BankCustomer customer = new BankCustomer("customer-1", "customer-1", CustomerRole.CUSTOMER);
+        when(customers.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(accounts.findByAccountNumber(any())).thenReturn(Optional.empty());
+        when(accounts.save(any(AccountEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AccountEntity account = service.createAccount(authentication("admin-1", "ADMIN"), "customer-1");
+
+        assertEquals("INR", account.getCurrency());
+        assertEquals("10000.00", account.getBalance().toPlainString());
+        assertEquals(AccountStatus.ACTIVE, account.getStatus());
+        assertEquals(12, account.getAccountNumber().length());
+        verify(audits).save(any(AuditRecord.class));
+    }
+
+    @Test
+    void customerCannotCreateAccount() {
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.createAccount(authentication("customer-1", "CUSTOMER"), "customer-1"));
+        assertEquals(ErrorCode.FORBIDDEN, error.getErrorCode());
+    }
+
+    @Test
+    void customerListsOnlyOwnedAccounts() {
+        when(customers.findById("customer-1")).thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        AccountEntity owned = new AccountEntity("123456789012", "customer-1");
+        when(accounts.findByCustomerSubjectId("customer-1")).thenReturn(List.of(owned));
+
+        assertEquals(List.of(owned), service.getCustomerAccounts(authentication("customer-1", "CUSTOMER")));
+    }
+
+    @Test
+    void beneficiaryRejectsMalformedAccountNumber() {
+        when(customers.findById("customer-1")).thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
+                        "Payee", "Holder", "123", "GXBK0000001", "Home"));
+        assertEquals(ErrorCode.VALIDATION_FAILED, error.getErrorCode());
+    }
+}
