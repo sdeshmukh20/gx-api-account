@@ -2,6 +2,8 @@ package com.gx.account.service;
 
 import com.gx.account.exception.BusinessException;
 import com.gx.account.exception.ErrorCode;
+import com.gx.account.identity.CustomerIdentity;
+import com.gx.account.identity.CustomerIdentityClient;
 import com.gx.account.model.*;
 import com.gx.account.repository.*;
 import org.springframework.security.core.Authentication;
@@ -22,13 +24,16 @@ public class BankingService {
     private final BeneficiaryRepository beneficiaries;
     private final AuditRecordRepository auditRecords;
     private final SecureRandom random = new SecureRandom();
+    private final CustomerIdentityClient identityClient;
 
     public BankingService(BankCustomerRepository customers, AccountRepository accounts,
-                          BeneficiaryRepository beneficiaries, AuditRecordRepository auditRecords) {
+                          BeneficiaryRepository beneficiaries, AuditRecordRepository auditRecords,
+                          CustomerIdentityClient identityClient) {
         this.customers = customers;
         this.accounts = accounts;
         this.beneficiaries = beneficiaries;
         this.auditRecords = auditRecords;
+        this.identityClient = identityClient;
     }
 
     private Jwt jwt(Authentication authentication) {
@@ -57,16 +62,27 @@ public class BankingService {
 
     private void requireRole(Authentication authentication, String requiredRole) {
         Set<String> roles = roles(authentication);
-        if (!(roles.size() == 1 && roles.contains(requiredRole))) {
+        boolean hasAdmin = roles.contains("ADMIN");
+        boolean hasCustomer = roles.contains("CUSTOMER");
+        boolean mutuallyExclusive = hasAdmin != hasCustomer;
+        if (!mutuallyExclusive || !roles.contains(requiredRole)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }
 
-    private void requireUnlockedCustomer(String subjectId) {
-        BankCustomer customer = customers.findById(subjectId).orElse(null);
-        if (customer != null && customer.isLocked()) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
+    @Transactional(readOnly = true)
+    private BankCustomer requireUnlockedCustomer(String subjectId) {
+        BankCustomer customer = customers.findById(subjectId).orElseThrow(
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "customerSubjectId",
+                        "Registered reconciled customer not found for this subject ID."));
+        if (customer.isLocked()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
         }
+        if (customer.getRole() != CustomerRole.CUSTOMER) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId",
+                    "The subject ID must belong to a CUSTOMER.");
+        }
+        return customer;
     }
 
     private String generateAccountNumber() {
@@ -82,11 +98,25 @@ public class BankingService {
     public AccountEntity createAccount(Authentication authentication, String customerSubjectId) {
         requireRole(authentication, "ADMIN");
         if (customerSubjectId == null || customerSubjectId.isBlank()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId");
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId", "Registered customer subject ID is required.");
         }
         BankCustomer target = customers.findById(customerSubjectId).orElse(null);
-        if (target == null || target.getRole() != CustomerRole.CUSTOMER || target.isLocked()) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "customerSubjectId");
+        if (target == null) {
+            com.gx.account.identity.CustomerIdentity identity = identityClient.findBySubjectId(customerSubjectId).orElseThrow(
+                    () -> new BusinessException(ErrorCode.NOT_FOUND, "customerSubjectId", "Registered customer not found for this subject ID."));
+            if (!identity.enabled()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
+            }
+            if (!identity.customerRole()) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId", "The subject ID must belong to a CUSTOMER.");
+            }
+            target = customers.save(new BankCustomer(identity.subjectId(), "GX-CUSTOMER-" + identity.subjectId(), CustomerRole.CUSTOMER));
+        }
+        if (target.getRole() != CustomerRole.CUSTOMER) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId", "The subject ID must belong to a CUSTOMER.");
+        }
+        if (target.isLocked()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
         }
         AccountEntity account = new AccountEntity(generateAccountNumber(), customerSubjectId);
         account = accounts.save(account);
@@ -116,21 +146,26 @@ public class BankingService {
         requireRole(authentication, "CUSTOMER");
         String owner = subject(authentication);
         requireUnlockedCustomer(owner);
-        if (beneficiaryName == null || beneficiaryName.isBlank() || accountHolderName == null || accountHolderName.isBlank()
-                || nickname == null || nickname.isBlank()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+        if (beneficiaryName == null || beneficiaryName.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "beneficiaryName", "Beneficiary name is required.");
+        }
+        if (accountHolderName == null || accountHolderName.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "accountHolderName", "Account holder name is required.");
+        }
+        if (nickname == null || nickname.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "nickname", "Nickname is required.");
         }
         if (accountNumber == null || !accountNumber.matches("^[0-9]{12}$")) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "accountNumber");
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "accountNumber", "Account number must contain exactly 12 digits.");
         }
         if (ifsc == null || !ifsc.matches("^[A-Z]{4}0[A-Z0-9]{6}$") || !ifsc.startsWith("GXBK")) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "ifsc");
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "ifsc", "IFSC must use GX Bank format: 4 letters, 0, then 6 letters or digits.");
         }
         if (accounts.findByAccountNumber(accountNumber).isEmpty()) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "accountNumber");
+            throw new BusinessException(ErrorCode.NOT_FOUND, "accountNumber", "No GX Bank account exists for this 12-digit account number.");
         }
         if (beneficiaries.findByOwnerSubjectIdAndAccountNumber(owner, accountNumber).isPresent()) {
-            throw new BusinessException(ErrorCode.CONFLICT, "accountNumber");
+            throw new BusinessException(ErrorCode.CONFLICT, "accountNumber", "This account number is already added as a beneficiary.");
         }
         BeneficiaryEntity saved = beneficiaries.save(new BeneficiaryEntity(owner, beneficiaryName, accountHolderName,
                 accountNumber, ifsc, nickname));

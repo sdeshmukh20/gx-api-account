@@ -33,15 +33,19 @@ public class GlobalApiExceptionHandler {
     }
 
     private ResponseEntity<ErrorResponse> response(HttpServletRequest request, ErrorCode code, String field) {
+        return response(request, code, field, null);
+    }
+
+    private ResponseEntity<ErrorResponse> response(HttpServletRequest request, ErrorCode code, String field, String reason) {
         UUID requestId = requestId(request);
-        ErrorResponse body = new ErrorResponse(code.getCode(), code.getMessage(), requestId);
+        ErrorResponse body = new ErrorResponse(code.getCode(), reason != null ? reason : code.getMessage(), requestId);
         body.setField(field);
         return ResponseEntity.status(code.getStatus()).header("X-Request-ID", requestId.toString()).body(body);
     }
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException ex, HttpServletRequest request) {
-        return response(request, ex.getErrorCode(), ex.getField());
+        return response(request, ex.getErrorCode(), ex.getField(), ex.getReason());
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class, IllegalArgumentException.class})
