@@ -1,0 +1,43 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-create-audit
+      author: gx
+      changes:
+        - createTable:
+            tableName: audit_records
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: actor
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: action
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_id
+                  type: varchar(64)
+              - column:
+                  name: timestamp
+                  type: timestamp
+                  constraints:
+                    nullable: false

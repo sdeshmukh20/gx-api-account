@@ -1,0 +1,31 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-create-bank-customers
+      author: gx
+      changes:
+        - createTable:
+            tableName: bank_customers
+            columns:
+              - column:
+                  name: subject_id
+                  type: varchar(128)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: banking_key
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: role
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: locked
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false

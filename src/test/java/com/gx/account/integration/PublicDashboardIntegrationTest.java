@@ -69,6 +69,6 @@ class PublicDashboardIntegrationTest {
                 .accept("application/json"))
             .andExpect(status().isUnauthorized())
             .andExpect(header().string("X-Request-ID", "protected-negative-013"))
-            .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+            .andExpect(jsonPath("$.code").value("ER_401"));
     }
 }

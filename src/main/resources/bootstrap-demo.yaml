@@ -1,0 +1,27 @@
+customers:
+  - subjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000001
+    bankingKey: GX-ADMIN-001
+    role: ADMIN
+  - subjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000101
+    bankingKey: GX-CUSTOMER-001
+    role: CUSTOMER
+  - subjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000102
+    bankingKey: GX-CUSTOMER-002
+    role: CUSTOMER
+  - subjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000103
+    bankingKey: GX-CUSTOMER-003
+    role: CUSTOMER
+accounts:
+  - customerSubjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000101
+    accountNumber: "123456789012"
+  - customerSubjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000102
+    accountNumber: "123456789013"
+  - customerSubjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000103
+    accountNumber: "123456789014"
+beneficiaries:
+  - ownerSubjectId: 4a9a0de0-8c9d-4d5d-9a8a-000000000101
+    beneficiaryName: Synthetic Payee
+    accountHolderName: Synthetic Customer
+    accountNumber: "123456789012"
+    ifsc: GXBK0000001
+    nickname: Home
