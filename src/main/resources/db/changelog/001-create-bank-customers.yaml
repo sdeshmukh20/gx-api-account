@@ -25,7 +25,7 @@ databaseChangeLog:
                     nullable: false
               - column:
                   name: locked
-                  type: BIT(1)
+                  type: boolean
                   defaultValueBoolean: false
                   constraints:
                     nullable: false
