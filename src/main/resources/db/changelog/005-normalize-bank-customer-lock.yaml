@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-normalize-bank-customer-lock
+      author: gx
+      changes:
+        - modifyDataType:
+            tableName: bank_customers
+            columnName: locked
+            newDataType: BIT(1)
