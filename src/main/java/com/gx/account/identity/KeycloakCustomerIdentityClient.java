@@ -9,6 +9,7 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -52,9 +53,12 @@ public class KeycloakCustomerIdentityClient implements CustomerIdentityClient {
         }
         boolean customerRole = roles.stream().anyMatch(role -> "CUSTOMER".equals(role.getName()));
         boolean adminRole = roles.stream().anyMatch(role -> "ADMIN".equals(role.getName()));
+        Instant registrationTime = user.getCreatedTimestamp() == null
+                ? null
+                : Instant.ofEpochMilli(user.getCreatedTimestamp());
         return new CustomerIdentity(user.getId(), user.getUsername(), user.getEmail(),
                 user.getFirstName(), user.getLastName(), customerRole, adminRole,
-                Boolean.TRUE.equals(user.isEnabled()), !Boolean.TRUE.equals(user.isEnabled()));
+                Boolean.TRUE.equals(user.isEnabled()), !Boolean.TRUE.equals(user.isEnabled()), registrationTime);
     }
 
     @Override

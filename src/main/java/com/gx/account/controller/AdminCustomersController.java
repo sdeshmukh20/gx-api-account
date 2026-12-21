@@ -13,6 +13,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 @RestController
@@ -31,7 +33,8 @@ public class AdminCustomersController implements AdminCustomersApi {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<AdminCustomerSummary>> listAdminCustomers() {
         List<AdminCustomerSummary> result = bankingService.listAdminCustomers(authentication()).stream()
-                .map(AdminCustomersController::toSummary)
+                .map(identity -> toSummary(identity,
+                        bankingService.getAdminCustomerAccounts(authentication(), identity.subjectId()).size()))
                 .toList();
         return ResponseEntity.ok(result);
     }
@@ -48,16 +51,26 @@ public class AdminCustomersController implements AdminCustomersApi {
         detail.setFirstName(identity.firstName());
         detail.setLastName(identity.lastName());
         detail.setEmail(identity.email());
+        detail.setLocked(identity.locked());
+        detail.setAccountCount(accounts.size());
+        if (identity.registrationTime() != null) {
+            detail.setRegistrationTime(OffsetDateTime.ofInstant(identity.registrationTime(), ZoneOffset.UTC));
+        }
         detail.setRole(AdminCustomerDetail.RoleEnum.CUSTOMER);
         return ResponseEntity.ok(detail);
     }
 
-    private static AdminCustomerSummary toSummary(CustomerIdentity identity) {
+    private static AdminCustomerSummary toSummary(CustomerIdentity identity, int accountCount) {
         AdminCustomerSummary summary = new AdminCustomerSummary(
                 identity.subjectId(), identity.username(), identity.enabled());
         summary.setFirstName(identity.firstName());
         summary.setLastName(identity.lastName());
         summary.setEmail(identity.email());
+        summary.setLocked(identity.locked());
+        summary.setAccountCount(accountCount);
+        if (identity.registrationTime() != null) {
+            summary.setRegistrationTime(OffsetDateTime.ofInstant(identity.registrationTime(), ZoneOffset.UTC));
+        }
         summary.setRole(AdminCustomerSummary.RoleEnum.CUSTOMER);
         return summary;
     }
