@@ -90,6 +90,26 @@ public class KeycloakCustomerIdentityClient implements CustomerIdentityClient {
     }
 
     @Override
+    public List<CustomerIdentity> findCustomerUsers() {
+        List<CustomerIdentity> customers = new ArrayList<>();
+        try (Keycloak keycloak = keycloak()) {
+            for (UserRepresentation user : keycloak.realm(realm).users().list()) {
+                CustomerIdentity identity = identity(user);
+                if (identity.enabled() && identity.customerRole() && !identity.adminRole()) {
+                    customers.add(identity);
+                }
+            }
+        }
+        return customers;
+    }
+
+    @Override
+    public Optional<CustomerIdentity> findCustomerUserBySubjectId(String subjectId) {
+        return findBySubjectId(subjectId).filter(identity -> identity.enabled()
+                && identity.customerRole() && !identity.adminRole());
+    }
+
+    @Override
     public synchronized void assignRole(String subjectId, String role) {
         try (Keycloak keycloak = keycloak()) {
             var userRoles = keycloak.realm(realm).users().get(subjectId).roles().realmLevel();
