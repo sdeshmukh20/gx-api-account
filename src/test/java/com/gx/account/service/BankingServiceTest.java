@@ -12,6 +12,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +28,7 @@ class BankingServiceTest {
     private AuditRecordRepository audits;
     private CustomerIdentityClient identityClient;
     private IfscCodeRepository ifscCodes;
+    private PaymentRepository payments;
     private BankingService service;
 
     @BeforeEach
@@ -37,8 +39,9 @@ class BankingServiceTest {
         audits = mock(AuditRecordRepository.class);
         identityClient = mock(CustomerIdentityClient.class);
         ifscCodes = mock(IfscCodeRepository.class);
+        payments = mock(PaymentRepository.class);
         when(ifscCodes.findById("MUMB")).thenReturn(Optional.of(new IfscCodeEntity("MUMB", "Mumbai", "Maharashtra")));
-        service = new BankingService(customers, accounts, beneficiaries, audits, ifscCodes, identityClient);
+        service = new BankingService(customers, accounts, beneficiaries, audits, ifscCodes, identityClient, payments);
     }
 
     private JwtAuthenticationToken authentication(String subject, String role) {
@@ -196,5 +199,79 @@ class BankingServiceTest {
         assertEquals("customer-1", beneficiary.getOwnerSubjectId());
         assertEquals("517777548146", beneficiary.getAccountNumber());
         verify(beneficiaries).save(any(BeneficiaryEntity.class));
+    }
+
+    @Test
+    void customerCannotPayBelowMinimumBalance() {
+        when(customers.findById("customer-1"))
+                .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        AccountEntity source = new AccountEntity("123456789012", "customer-1", "MUMB");
+        source.debit(new BigDecimal("9900.00"));
+        AccountEntity destination = new AccountEntity("987654321098", "customer-2", "MUMB");
+        when(accounts.findLockedByAccountNumber("123456789012")).thenReturn(Optional.of(source));
+        when(accounts.findLockedByAccountNumber("987654321098")).thenReturn(Optional.of(destination));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.createPayment(authentication("customer-1", "CUSTOMER"),
+                        "123456789012", "987654321098", "MUMB", new BigDecimal("50.00")));
+
+        assertEquals(ErrorCode.CONFLICT, error.getErrorCode());
+        verify(payments, never()).save(any(PaymentEntity.class));
+    }
+
+    @Test
+    void customerCanPayCrossCustomerAccount() {
+        when(customers.findById("customer-1"))
+                .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        AccountEntity source = new AccountEntity("123456789012", "customer-1", "MUMB");
+        AccountEntity destination = new AccountEntity("987654321098", "customer-2", "MUMB");
+        when(accounts.findLockedByAccountNumber("123456789012")).thenReturn(Optional.of(source));
+        when(accounts.findLockedByAccountNumber("987654321098")).thenReturn(Optional.of(destination));
+        when(payments.save(any(PaymentEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PaymentEntity payment = service.createPayment(authentication("customer-1", "CUSTOMER"),
+                "123456789012", "987654321098", "MUMB", new BigDecimal("100.00"));
+
+        assertEquals("123456789012", payment.getSourceAccountNumber());
+        assertEquals("987654321098", payment.getDestinationAccountNumber());
+        assertEquals(new BigDecimal("9900.00"), source.getBalance());
+        assertEquals(new BigDecimal("10100.00"), destination.getBalance());
+    }
+
+    @Test
+    void customerCanTransferToOwnOrCrossCustomerAccount() {
+        when(customers.findById("customer-1")).thenReturn(Optional.of(
+                new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        AccountEntity source = new AccountEntity("123456789012", "customer-1", "MUMB");
+        AccountEntity destination = new AccountEntity("517777548146", "customer-2", "AHMD");
+        when(accounts.findLockedByAccountNumber("123456789012")).thenReturn(Optional.of(source));
+        when(accounts.findLockedByAccountNumber("517777548146")).thenReturn(Optional.of(destination));
+        when(payments.save(any(PaymentEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PaymentEntity payment = service.createPayment(
+                authentication("customer-1", "CUSTOMER"),
+                "123456789012", "517777548146", "AHMD", new BigDecimal("100.00"));
+
+        assertEquals(new BigDecimal("9900.00"), source.getBalance());
+        assertEquals(new BigDecimal("10100.00"), destination.getBalance());
+        assertEquals("123456789012", payment.getSourceAccountNumber());
+        assertEquals("517777548146", payment.getDestinationAccountNumber());
+    }
+
+    @Test
+    void paymentRejectsBalanceBelowMinimum() {
+        when(customers.findById("customer-1")).thenReturn(Optional.of(
+                new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        AccountEntity source = new AccountEntity("123456789012", "customer-1", "MUMB");
+        AccountEntity destination = new AccountEntity("517777548146", "customer-2", "AHMD");
+        when(accounts.findLockedByAccountNumber("123456789012")).thenReturn(Optional.of(source));
+        when(accounts.findLockedByAccountNumber("517777548146")).thenReturn(Optional.of(destination));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.createPayment(authentication("customer-1", "CUSTOMER"),
+                        "123456789012", "517777548146", "AHMD", new BigDecimal("9901.00")));
+
+        assertEquals(ErrorCode.CONFLICT, error.getErrorCode());
+        verify(payments, never()).save(any(PaymentEntity.class));
     }
 }

@@ -1,0 +1,68 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-create-payments
+      author: gx-ai-sdlc
+      changes:
+        - createTable:
+            tableName: payments
+            columns:
+              - column:
+                  name: payment_id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner_subject_id
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_account_number
+                  type: varchar(12)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: destination_account_number
+                  type: varchar(12)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: destination_ifsc_code
+                  type: varchar(4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: decimal(19,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: currency
+                  type: varchar(3)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: datetime
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: payments
+            baseColumnNames: source_account_number
+            constraintName: fk_payments_source_account
+            referencedTableName: accounts
+            referencedColumnNames: account_number
+            onDelete: RESTRICT
+        - addForeignKeyConstraint:
+            baseTableName: payments
+            baseColumnNames: destination_account_number
+            constraintName: fk_payments_destination_account
+            referencedTableName: accounts
+            referencedColumnNames: account_number
+            onDelete: RESTRICT

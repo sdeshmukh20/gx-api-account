@@ -2,6 +2,7 @@ package com.gx.account.model;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 @Entity
 @Table(name = "accounts", uniqueConstraints = @UniqueConstraint(name = "uk_accounts_number", columnNames = "account_number"))
@@ -52,4 +53,28 @@ public class AccountEntity {
     public String getCustomerSubjectId() { return customerSubjectId; }
     public String getIfscCode() { return ifscCode; }
     public void setIfscCode(String ifscCode) { this.ifscCode = ifscCode; }
+
+    public AccountEntity withBalance(BigDecimal balance) {
+        AccountEntity newAccount = new AccountEntity(this.accountNumber, this.customerSubjectId, this.ifscCode);
+        newAccount.currency = this.currency;
+        newAccount.balance = balance.setScale(2, RoundingMode.HALF_UP);
+        newAccount.status = this.status;
+        return newAccount;
+    }
+
+    public AccountEntity addToBalance(BigDecimal amount) {
+        return withBalance(this.balance.add(amount));
+    }
+
+    public AccountEntity subtractFromBalance(BigDecimal amount) {
+        return withBalance(this.balance.subtract(amount));
+    }
+
+    public void debit(BigDecimal amount) {
+        this.balance = this.balance.subtract(amount).setScale(2);
+    }
+
+    public void credit(BigDecimal amount) {
+        this.balance = this.balance.add(amount).setScale(2);
+    }
 }

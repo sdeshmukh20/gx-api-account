@@ -15,3 +15,5 @@ databaseChangeLog:
       file: db/changelog/007-migrate-account-ifsc-codes.yaml
   - include:
       file: db/changelog/008-migrate-beneficiary-ifsc-codes.yaml
+  - include:
+      file: db/changelog/009-create-payments.yaml
