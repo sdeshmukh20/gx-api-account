@@ -7,6 +7,7 @@ import com.gx.account.model.CreateAccountRequest;
 import com.gx.account.service.BankingService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,12 +27,15 @@ public class AccountsController implements AccountsApi {
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Account> createAccount(CreateAccountRequest request) {
-        AccountEntity entity = bankingService.createAccount(authentication(), request.getCustomerSubjectId());
+        AccountEntity entity = bankingService.createAccount(authentication(),
+                request.getCustomerSubjectId(), request.getIfscCode());
         return ResponseEntity.status(HttpStatus.CREATED).body(toContract(entity));
     }
 
     @Override
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<List<Account>> getCustomerAccounts() {
         List<Account> result = bankingService.getCustomerAccounts(authentication()).stream()
                 .map(AccountsController::toContract).toList();
@@ -41,7 +45,9 @@ public class AccountsController implements AccountsApi {
     private static Account toContract(AccountEntity entity) {
         return new Account(entity.getAccountNumber(), Account.CurrencyEnum.INR,
                 entity.getBalance().doubleValue(),
-                entity.getStatus().name().equals("ACTIVE") ? Account.StatusEnum.ACTIVE : Account.StatusEnum.FROZEN,
-                entity.getCustomerSubjectId());
+                entity.getStatus().name().equals("ACTIVE")
+                        ? Account.StatusEnum.ACTIVE
+                        : Account.StatusEnum.FROZEN,
+                entity.getCustomerSubjectId(), entity.getIfscCode());
     }
 }

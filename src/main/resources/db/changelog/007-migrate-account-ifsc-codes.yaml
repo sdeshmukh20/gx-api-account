@@ -1,0 +1,45 @@
+databaseChangeLog:
+  - changeSet:
+      id: 021-migrate-account-ifsc-codes
+      author: gx
+      changes:
+        - addColumn:
+            tableName: accounts
+            columns:
+              - column:
+                  name: ifsc_code
+                  type: varchar(4)
+                  constraints:
+                    nullable: true
+        - sql:
+            dbms: mysql
+            sql: UPDATE accounts SET ifsc_code = (SELECT ifsc_code FROM ifsc_codes ORDER BY RAND() LIMIT 1) WHERE ifsc_code IS NULL
+        - sql:
+            dbms: h2
+            sql: UPDATE accounts SET ifsc_code = (SELECT ifsc_code FROM ifsc_codes ORDER BY RAND() LIMIT 1) WHERE ifsc_code IS NULL
+        - addNotNullConstraint:
+            tableName: accounts
+            columnName: ifsc_code
+            columnDataType: varchar(4)
+        - addUniqueConstraint:
+            tableName: accounts
+            columnNames: account_number,ifsc_code
+            constraintName: uk_accounts_number_ifsc
+        - addForeignKeyConstraint:
+            baseTableName: accounts
+            baseColumnNames: ifsc_code
+            referencedTableName: ifsc_codes
+            referencedColumnNames: ifsc_code
+            constraintName: fk_accounts_ifsc_code
+            onDelete: RESTRICT
+      rollback:
+        - dropForeignKeyConstraint:
+            baseTableName: accounts
+            constraintName: fk_accounts_ifsc_code
+        - dropNotNullConstraint:
+            tableName: accounts
+            columnName: ifsc_code
+            columnDataType: varchar(4)
+        - dropColumn:
+            tableName: accounts
+            columnName: ifsc_code

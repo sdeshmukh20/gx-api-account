@@ -1,0 +1,38 @@
+databaseChangeLog:
+  - changeSet:
+      id: 022-migrate-beneficiary-ifsc-codes
+      author: gx
+      preConditions:
+        - sqlCheck:
+            expectedResult: "0"
+            sql: |
+              SELECT COUNT(*) FROM beneficiaries b
+              WHERE NOT EXISTS (
+                SELECT 1 FROM accounts a
+                WHERE a.account_number = b.account_number
+              )
+      changes:
+        - sql:
+            dbms: mysql,h2
+            sql: |
+              UPDATE beneficiaries b
+              SET b.ifsc = (
+                SELECT a.ifsc_code FROM accounts a
+                WHERE a.account_number = b.account_number
+              )
+        - modifyDataType:
+            tableName: beneficiaries
+            columnName: ifsc
+            newDataType: varchar(4)
+        - addForeignKeyConstraint:
+            baseTableName: beneficiaries
+            baseColumnNames: account_number,ifsc
+            referencedTableName: accounts
+            referencedColumnNames: account_number,ifsc_code
+            constraintName: fk_beneficiaries_account_ifsc
+            onDelete: RESTRICT
+            onUpdate: RESTRICT
+      rollback:
+        - dropForeignKeyConstraint:
+            baseTableName: beneficiaries
+            constraintName: fk_beneficiaries_account_ifsc

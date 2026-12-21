@@ -23,16 +23,18 @@ public class BankingService {
     private final AccountRepository accounts;
     private final BeneficiaryRepository beneficiaries;
     private final AuditRecordRepository auditRecords;
+    private final IfscCodeRepository ifscCodes;
     private final SecureRandom random = new SecureRandom();
     private final CustomerIdentityClient identityClient;
 
     public BankingService(BankCustomerRepository customers, AccountRepository accounts,
                           BeneficiaryRepository beneficiaries, AuditRecordRepository auditRecords,
-                          CustomerIdentityClient identityClient) {
+                          IfscCodeRepository ifscCodes, CustomerIdentityClient identityClient) {
         this.customers = customers;
         this.accounts = accounts;
         this.beneficiaries = beneficiaries;
         this.auditRecords = auditRecords;
+        this.ifscCodes = ifscCodes;
         this.identityClient = identityClient;
     }
 
@@ -158,11 +160,19 @@ public class BankingService {
         if (accountNumber == null || !accountNumber.matches("^[0-9]{12}$")) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "accountNumber", "Account number must contain exactly 12 digits.");
         }
-        if (ifsc == null || !ifsc.matches("^[A-Z]{4}0[A-Z0-9]{6}$") || !ifsc.startsWith("GXBK")) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "ifsc", "IFSC must use GX Bank format: 4 letters, 0, then 6 letters or digits.");
+        if (ifsc == null || !ifsc.matches("^[A-Z]{4}$")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "ifscCode",
+                    "IFSC code must contain exactly four uppercase letters.");
         }
-        if (accounts.findByAccountNumber(accountNumber).isEmpty()) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "accountNumber", "No GX Bank account exists for this 12-digit account number.");
+        AccountEntity targetAccount = accounts.findByAccountNumber(accountNumber).orElse(null);
+        if (targetAccount == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "accountNumber",
+                    "No GX Bank account exists for this 12-digit account number.");
+        }
+        if (!ifsc.equals(targetAccount.getIfscCode())
+                || !owner.equals(targetAccount.getCustomerSubjectId())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "accountNumber",
+                    "The account number and IFSC code do not identify a matching local account.");
         }
         if (beneficiaries.findByOwnerSubjectIdAndAccountNumber(owner, accountNumber).isPresent()) {
             throw new BusinessException(ErrorCode.CONFLICT, "accountNumber", "This account number is already added as a beneficiary.");
@@ -179,5 +189,94 @@ public class BankingService {
         String owner = subject(authentication);
         requireUnlockedCustomer(owner);
         return beneficiaries.findByOwnerSubjectId(owner);
+    }
+
+    @Transactional
+    public List<IfscCodeEntity> listAdminIfscCodes(Authentication authentication) {
+        requireRole(authentication, "ADMIN");
+        return ifscCodes.findAll();
+    }
+
+    @Transactional
+    public IfscCodeEntity createAdminIfscCode(Authentication authentication, String code,
+                                              String city, String state) {
+        requireRole(authentication, "ADMIN");
+        if (code == null || !code.matches("^[A-Z]{4}$")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "ifscCode",
+                    "IFSC code must contain exactly four uppercase letters.");
+        }
+        if (city == null || city.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "city", "City is required.");
+        }
+        if (state == null || state.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "state", "State is required.");
+        }
+        if (ifscCodes.findById(code).isPresent()) {
+            throw new BusinessException(ErrorCode.CONFLICT, "ifscCode", "This IFSC code already exists.");
+        }
+        IfscCodeEntity saved = ifscCodes.save(new IfscCodeEntity(code, city, state));
+        auditRecords.save(new AuditRecord(subject(authentication), code,
+                "IFSC_CODE_CREATE", "Administrative IFSC code creation", MDC.get("request-id")));
+        return saved;
+    }
+
+    @Transactional
+    public AccountEntity createAccount(Authentication authentication, String customerSubjectId,
+                                       String ifscCode) {
+        requireRole(authentication, "ADMIN");
+        if (customerSubjectId == null || customerSubjectId.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId",
+                    "Registered customer subject ID is required.");
+        }
+        if (ifscCode == null || !ifscCode.matches("^[A-Z]{4}$")
+                || ifscCodes.findById(ifscCode).isEmpty()) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "ifscCode",
+                    "The selected IFSC code does not exist.");
+        }
+        BankCustomer target = customers.findById(customerSubjectId).orElse(null);
+        if (target == null) {
+            com.gx.account.identity.CustomerIdentity identity = identityClient.findBySubjectId(customerSubjectId).orElseThrow(
+                    () -> new BusinessException(ErrorCode.NOT_FOUND, "customerSubjectId", "Registered customer not found for this subject ID."));
+            if (!identity.enabled()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
+            }
+            if (!identity.customerRole()) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId", "The subject ID must belong to a CUSTOMER.");
+            }
+            target = customers.save(new BankCustomer(identity.subjectId(), "GX-CUSTOMER-" + identity.subjectId(), CustomerRole.CUSTOMER));
+        }
+        if (target.getRole() != CustomerRole.CUSTOMER) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "customerSubjectId", "The subject ID must belong to a CUSTOMER.");
+        }
+        if (target.isLocked()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "customerSubjectId", "The registered customer is locked.");
+        }
+        AccountEntity account = new AccountEntity(generateAccountNumber(), customerSubjectId, ifscCode);
+        account = accounts.save(account);
+        auditRecords.save(new AuditRecord(subject(authentication), customerSubjectId,
+                "ACCOUNT_CREATE", "Administrative account creation", MDC.get("request-id")));
+        return account;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerIdentity> listAdminCustomers(Authentication authentication) {
+        requireRole(authentication, "ADMIN");
+        return identityClient.findCustomerUsers();
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerIdentity getAdminCustomer(Authentication authentication, String subjectId) {
+        requireRole(authentication, "ADMIN");
+        if (subjectId == null || subjectId.isBlank()) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Customer not found.");
+        }
+        return identityClient.findCustomerUserBySubjectId(subjectId).orElseThrow(
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Eligible customer not found."));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AccountEntity> getAdminCustomerAccounts(Authentication authentication, String subjectId) {
+        requireRole(authentication, "ADMIN");
+        return accounts.findByCustomerSubjectId(subjectId);
     }
 }

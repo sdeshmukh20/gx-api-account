@@ -9,3 +9,9 @@ databaseChangeLog:
       file: db/changelog/004-create-audit.yaml
   - include:
       file: db/changelog/005-normalize-bank-customer-lock.yaml
+  - include:
+      file: db/changelog/006-create-ifsc-code-registry.yaml
+  - include:
+      file: db/changelog/007-migrate-account-ifsc-codes.yaml
+  - include:
+      file: db/changelog/008-migrate-beneficiary-ifsc-codes.yaml

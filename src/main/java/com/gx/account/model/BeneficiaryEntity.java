@@ -21,7 +21,7 @@ public class BeneficiaryEntity {
     @Column(name = "account_number", nullable = false, length = 12)
     private String accountNumber;
 
-    @Column(nullable = false, length = 11)
+    @Column(nullable = false, length = 4)
     private String ifsc;
 
     @Column(nullable = false)
@@ -44,4 +44,5 @@ public class BeneficiaryEntity {
     public String getAccountNumber() { return accountNumber; }
     public String getIfsc() { return ifsc; }
     public String getNickname() { return nickname; }
+    public String getIfscCode() { return ifsc; }
 }
