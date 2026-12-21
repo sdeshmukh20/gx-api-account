@@ -157,4 +157,44 @@ class BankingServiceTest {
         assertEquals(List.of(customer), service.listAdminCustomers(authentication("admin-1", "ADMIN")));
         assertEquals(customer, service.getAdminCustomer(authentication("admin-1", "ADMIN"), "customer-1"));
     }
+
+    @Test
+    void customerCanAddOwnAccountAsBeneficiary() {
+        when(customers.findById("customer-1"))
+                .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        AccountEntity target = new AccountEntity("123456789012", "customer-1", "MUMB");
+        when(accounts.findByAccountNumber("123456789012")).thenReturn(Optional.of(target));
+        when(beneficiaries.findByOwnerSubjectIdAndAccountNumber("customer-1", "123456789012"))
+                .thenReturn(Optional.empty());
+        when(beneficiaries.save(any(BeneficiaryEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        BeneficiaryEntity beneficiary = service.addBeneficiary(
+                authentication("customer-1", "CUSTOMER"),
+                "Self account", "Customer One", "123456789012", "MUMB", "Primary");
+
+        assertEquals("customer-1", beneficiary.getOwnerSubjectId());
+        assertEquals("123456789012", beneficiary.getAccountNumber());
+        verify(beneficiaries).save(any(BeneficiaryEntity.class));
+    }
+
+    @Test
+    void customerCanAddCrossCustomerAccountAsBeneficiary() {
+        when(customers.findById("customer-1"))
+                .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        AccountEntity target = new AccountEntity("517777548146", "customer-2", "AHMD");
+        when(accounts.findByAccountNumber("517777548146")).thenReturn(Optional.of(target));
+        when(beneficiaries.findByOwnerSubjectIdAndAccountNumber("customer-1", "517777548146"))
+                .thenReturn(Optional.empty());
+        when(beneficiaries.save(any(BeneficiaryEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        BeneficiaryEntity beneficiary = service.addBeneficiary(
+                authentication("customer-1", "CUSTOMER"),
+                "Cross account", "Customer Two", "517777548146", "AHMD", "Shared");
+
+        assertEquals("customer-1", beneficiary.getOwnerSubjectId());
+        assertEquals("517777548146", beneficiary.getAccountNumber());
+        verify(beneficiaries).save(any(BeneficiaryEntity.class));
+    }
 }
