@@ -7,10 +7,13 @@ import com.gx.account.model.PendingUser;
 import com.gx.account.model.UserRoleAssignment;
 import com.gx.account.service.UserIdentityService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 @RestController
@@ -26,6 +29,7 @@ public class AdminProfilesController implements AdminProfilesApi {
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<PendingUser>> getPendingUsers() {
         List<PendingUser> users = identityService.listPendingUsers(authentication()).stream()
                 .map(AdminProfilesController::toPendingUser)
@@ -34,11 +38,13 @@ public class AdminProfilesController implements AdminProfilesApi {
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<PendingUser> getPendingUser(String subjectId) {
         return ResponseEntity.ok(toPendingUser(identityService.getPendingUser(authentication(), subjectId)));
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<UserRoleAssignment> assignUserRole(String subjectId, AssignRoleRequest request) {
         String role = request.getRole().getValue();
         identityService.assignRole(authentication(), subjectId, role);
@@ -52,6 +58,10 @@ public class AdminProfilesController implements AdminProfilesApi {
         pending.setEmail(identity.email());
         pending.setFirstName(identity.firstName());
         pending.setLastName(identity.lastName());
+        if (identity.registrationTime() != null) {
+            pending.setRegistrationTime(
+                    OffsetDateTime.ofInstant(identity.registrationTime(), ZoneOffset.UTC));
+        }
         return pending;
     }
 }
