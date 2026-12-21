@@ -1,0 +1,56 @@
+databaseChangeLog:
+  - changeSet:
+      id: 020-create-ifsc-code-registry
+      author: gx
+      changes:
+        - createTable:
+            tableName: ifsc_codes
+            columns:
+              - column:
+                  name: ifsc_code
+                  type: varchar(4)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: city
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: state
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: ifsc_codes
+            columnNames: ifsc_code
+            constraintName: uk_ifsc_codes_code
+        - sql:
+            dbms: mysql,h2
+            sql: |
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('MUMB','Mumbai','Maharashtra');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('PUNE','Pune','Maharashtra');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('AHMD','Ahmedabad','Gujarat');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('SURT','Surat','Gujarat');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('DELH','Delhi','Delhi');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('BANG','Bangalore','Karnataka');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('HYDE','Hyderabad','Telangana');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('CHEN','Chennai','Tamil Nadu');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('KOLK','Kolkata','West Bengal');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('JAIP','Jaipur','Rajasthan');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('LUCK','Lucknow','Uttar Pradesh');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('BHOP','Bhopal','Madhya Pradesh');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('PATN','Patna','Bihar');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('RANC','Ranchi','Jharkhand');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('BHUB','Bhubaneswar','Odisha');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('GUWA','Guwahati','Assam');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('KOCH','Kochi','Kerala');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('NAGP','Nagpur','Maharashtra');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('INDO','Indore','Madhya Pradesh');
+              INSERT INTO ifsc_codes (ifsc_code, city, state) VALUES ('VISA','Visakhapatnam','Andhra Pradesh');
+            splitStatements: true
+            stripComments: true
+      rollback:
+        - sql:
+            sql: DELETE FROM ifsc_codes;

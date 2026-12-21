@@ -26,11 +26,19 @@ public class AccountEntity {
     @Column(name = "customer_subject_id", nullable = false, length = 128)
     private String customerSubjectId;
 
+    @Column(name = "ifsc_code", length = 4)
+    private String ifscCode;
+
     protected AccountEntity() {}
 
     public AccountEntity(String accountNumber, String customerSubjectId) {
+        this(accountNumber, customerSubjectId, null);
+    }
+
+    public AccountEntity(String accountNumber, String customerSubjectId, String ifscCode) {
         this.accountNumber = accountNumber;
         this.customerSubjectId = customerSubjectId;
+        this.ifscCode = ifscCode;
         this.currency = "INR";
         this.balance = new BigDecimal("10000.00");
         this.status = AccountStatus.ACTIVE;
@@ -42,4 +50,6 @@ public class AccountEntity {
     public BigDecimal getBalance() { return balance; }
     public AccountStatus getStatus() { return status; }
     public String getCustomerSubjectId() { return customerSubjectId; }
+    public String getIfscCode() { return ifscCode; }
+    public void setIfscCode(String ifscCode) { this.ifscCode = ifscCode; }
 }

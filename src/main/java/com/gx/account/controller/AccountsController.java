@@ -27,7 +27,8 @@ public class AccountsController implements AccountsApi {
 
     @Override
     public ResponseEntity<Account> createAccount(CreateAccountRequest request) {
-        AccountEntity entity = bankingService.createAccount(authentication(), request.getCustomerSubjectId());
+        AccountEntity entity = bankingService.createAccount(authentication(),
+                request.getCustomerSubjectId(), request.getIfscCode());
         return ResponseEntity.status(HttpStatus.CREATED).body(toContract(entity));
     }
 
@@ -41,7 +42,9 @@ public class AccountsController implements AccountsApi {
     private static Account toContract(AccountEntity entity) {
         return new Account(entity.getAccountNumber(), Account.CurrencyEnum.INR,
                 entity.getBalance().doubleValue(),
-                entity.getStatus().name().equals("ACTIVE") ? Account.StatusEnum.ACTIVE : Account.StatusEnum.FROZEN,
-                entity.getCustomerSubjectId());
+                entity.getStatus().name().equals("ACTIVE")
+                        ? Account.StatusEnum.ACTIVE
+                        : Account.StatusEnum.FROZEN,
+                entity.getCustomerSubjectId(), entity.getIfscCode());
     }
 }
