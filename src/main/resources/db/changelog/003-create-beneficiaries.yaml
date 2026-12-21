@@ -1,0 +1,49 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-create-beneficiaries
+      author: gx
+      changes:
+        - createTable:
+            tableName: beneficiaries
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner_subject_id
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: beneficiary_name
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: account_holder_name
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: account_number
+                  type: varchar(12)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ifsc
+                  type: varchar(11)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nickname
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: beneficiaries
+            columnNames: owner_subject_id,account_number
+            constraintName: uk_beneficiary_owner_account
