@@ -6,7 +6,6 @@ import com.gx.account.identity.CustomerIdentity;
 import com.gx.account.identity.CustomerIdentityClient;
 import com.gx.account.model.*;
 import com.gx.account.repository.*;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -193,14 +192,12 @@ public class BankingService {
     }
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN')")
     public List<IfscCodeEntity> listAdminIfscCodes(Authentication authentication) {
         requireRole(authentication, "ADMIN");
         return ifscCodes.findAll();
     }
 
     @Transactional
-    @PreAuthorize("hasRole('ADMIN')")
     public IfscCodeEntity createAdminIfscCode(Authentication authentication, String code,
                                               String city, String state) {
         requireRole(authentication, "ADMIN");
@@ -259,5 +256,27 @@ public class BankingService {
         auditRecords.save(new AuditRecord(subject(authentication), customerSubjectId,
                 "ACCOUNT_CREATE", "Administrative account creation", MDC.get("request-id")));
         return account;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerIdentity> listAdminCustomers(Authentication authentication) {
+        requireRole(authentication, "ADMIN");
+        return identityClient.findCustomerUsers();
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerIdentity getAdminCustomer(Authentication authentication, String subjectId) {
+        requireRole(authentication, "ADMIN");
+        if (subjectId == null || subjectId.isBlank()) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Customer not found.");
+        }
+        return identityClient.findCustomerUserBySubjectId(subjectId).orElseThrow(
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "subjectId", "Eligible customer not found."));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AccountEntity> getAdminCustomerAccounts(Authentication authentication, String subjectId) {
+        requireRole(authentication, "ADMIN");
+        return accounts.findByCustomerSubjectId(subjectId);
     }
 }

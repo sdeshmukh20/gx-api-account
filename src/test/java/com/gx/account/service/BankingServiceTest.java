@@ -121,4 +121,40 @@ class BankingServiceTest {
         verify(customers).save(any(BankCustomer.class));
         verify(accounts).save(any(AccountEntity.class));
     }
+
+    @Test
+    void adminCreatesAndListsIfscCodes() {
+        IfscCodeEntity created = new IfscCodeEntity("TEST", "Test City", "Test State");
+        when(ifscCodes.findById("TEST")).thenReturn(Optional.empty());
+        when(ifscCodes.save(any(IfscCodeEntity.class))).thenReturn(created);
+        when(ifscCodes.findAll()).thenReturn(List.of(created));
+
+        assertEquals(created, service.createAdminIfscCode(
+                authentication("admin-1", "ADMIN"), "TEST", "Test City", "Test State"));
+        assertEquals(List.of(created), service.listAdminIfscCodes(authentication("admin-1", "ADMIN")));
+    }
+
+    @Test
+    void duplicateIfscCodeIsRejectedWithoutSave() {
+        when(ifscCodes.findById("MUMB")).thenReturn(Optional.of(
+                new IfscCodeEntity("MUMB", "Mumbai", "Maharashtra")));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.createAdminIfscCode(authentication("admin-1", "ADMIN"),
+                        "MUMB", "Mumbai", "Maharashtra"));
+
+        assertEquals(ErrorCode.CONFLICT, error.getErrorCode());
+        verify(ifscCodes, never()).save(any(IfscCodeEntity.class));
+    }
+
+    @Test
+    void adminListsAndGetsOnlyEligibleCustomerIdentities() {
+        CustomerIdentity customer = new CustomerIdentity("customer-1", "customer-1", null, null, null,
+                true, false, true, false);
+        when(identityClient.findCustomerUsers()).thenReturn(List.of(customer));
+        when(identityClient.findCustomerUserBySubjectId("customer-1")).thenReturn(Optional.of(customer));
+
+        assertEquals(List.of(customer), service.listAdminCustomers(authentication("admin-1", "ADMIN")));
+        assertEquals(customer, service.getAdminCustomer(authentication("admin-1", "ADMIN"), "customer-1"));
+    }
 }
