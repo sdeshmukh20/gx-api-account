@@ -107,6 +107,83 @@ class BankingServiceTest {
         verify(accounts, never()).save(any(AccountEntity.class));
     }
 
+        @Test
+        void customerAddsAnotherCustomersAccountAsBeneficiary() {
+        when(customers.findById("customer-1"))
+            .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        when(accounts.findByAccountNumber("123456789012"))
+            .thenReturn(Optional.of(new AccountEntity("123456789012", "customer-2", "MUMB")));
+        when(beneficiaries.save(any(BeneficiaryEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BeneficiaryEntity result = service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
+            "123456789012", "MUMB", "Other customer");
+
+        assertEquals("customer-1", result.getOwnerSubjectId());
+        assertEquals("123456789012", result.getAccountNumber());
+        assertEquals("MUMB", result.getIfscCode());
+        verify(audits).save(any(AuditRecord.class));
+        verify(accounts, never()).save(any(AccountEntity.class));
+        }
+
+        @Test
+        void beneficiaryRejectsMismatchedIfscWithoutSavingData() {
+        when(customers.findById("customer-1"))
+            .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        when(accounts.findByAccountNumber("123456789012"))
+            .thenReturn(Optional.of(new AccountEntity("123456789012", "customer-2", "MUMB")));
+
+        BusinessException error = assertThrows(BusinessException.class,
+            () -> service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
+                "123456789012", "BANG", "Other customer"));
+
+        assertEquals(ErrorCode.NOT_FOUND, error.getErrorCode());
+        verify(beneficiaries, never()).save(any(BeneficiaryEntity.class));
+        verify(audits, never()).save(any(AuditRecord.class));
+        }
+
+        @Test
+        void beneficiaryRejectsMissingAccountWithoutSavingData() {
+        when(customers.findById("customer-1"))
+            .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+
+        BusinessException error = assertThrows(BusinessException.class,
+            () -> service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
+                "123456789012", "MUMB", "Missing customer"));
+
+        assertEquals(ErrorCode.NOT_FOUND, error.getErrorCode());
+        verify(beneficiaries, never()).save(any(BeneficiaryEntity.class));
+        }
+
+        @Test
+        void duplicateCrossCustomerBeneficiaryIsRejected() {
+        when(customers.findById("customer-1"))
+            .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        when(accounts.findByAccountNumber("123456789012"))
+            .thenReturn(Optional.of(new AccountEntity("123456789012", "customer-2", "MUMB")));
+        when(beneficiaries.findByOwnerSubjectIdAndAccountNumber("customer-1", "123456789012"))
+            .thenReturn(Optional.of(new BeneficiaryEntity("customer-1", "123456789012", "MUMB", "Existing")));
+
+        BusinessException error = assertThrows(BusinessException.class,
+            () -> service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
+                "123456789012", "MUMB", "Duplicate"));
+
+        assertEquals(ErrorCode.CONFLICT, error.getErrorCode());
+        verify(beneficiaries, never()).save(any(BeneficiaryEntity.class));
+        }
+
+        @Test
+        void beneficiaryListRemainsPrivateToTheSignedInCustomer() {
+        when(customers.findById("customer-1"))
+            .thenReturn(Optional.of(new BankCustomer("customer-1", "key", CustomerRole.CUSTOMER)));
+        BeneficiaryEntity beneficiary = new BeneficiaryEntity("customer-1", "123456789012", "MUMB", "Other");
+        when(beneficiaries.findByOwnerSubjectId("customer-1")).thenReturn(List.of(beneficiary));
+
+        assertEquals(List.of(beneficiary),
+            service.getCustomerBeneficiaries(authentication("customer-1", "CUSTOMER")));
+        verify(beneficiaries).findByOwnerSubjectId("customer-1");
+        verifyNoMoreInteractions(beneficiaries);
+        }
+
     @Test
     void adminCreatesAccountAndReconcilesAssignedCustomer() {
         when(customers.findById("customer-new")).thenReturn(Optional.empty());

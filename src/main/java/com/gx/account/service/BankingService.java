@@ -169,8 +169,7 @@ public class BankingService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "accountNumber",
                     "No GX Bank account exists for this 12-digit account number.");
         }
-        if (!ifsc.equals(targetAccount.getIfscCode())
-                || !owner.equals(targetAccount.getCustomerSubjectId())) {
+        if (!ifsc.equals(targetAccount.getIfscCode())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "accountNumber",
                     "The account number and IFSC code do not identify a matching local account.");
         }
