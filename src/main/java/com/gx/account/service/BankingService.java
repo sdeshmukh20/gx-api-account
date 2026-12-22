@@ -353,7 +353,25 @@ public class BankingService {
         requireRole(authentication, "CUSTOMER");
         String owner = subject(authentication);
         requireUnlockedCustomer(owner);
-        return payments.findByOwnerSubjectIdOrderByCreatedAtDesc(owner);
+        return payments.findCustomerTransactions(owner);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, String> getPaymentDirections(Authentication authentication, List<PaymentEntity> transactions) {
+        requireRole(authentication, "CUSTOMER");
+        String owner = subject(authentication);
+        requireUnlockedCustomer(owner);
+        Set<String> owned = new HashSet<>();
+        accounts.findByCustomerSubjectId(owner).forEach(account -> owned.add(account.getAccountNumber()));
+        Map<String, String> directions = new HashMap<>();
+        for (PaymentEntity payment : transactions) {
+            boolean source = owned.contains(payment.getSourceAccountNumber());
+            boolean destination = owned.contains(payment.getDestinationAccountNumber());
+            if (!source && !destination) throw new BusinessException(ErrorCode.FORBIDDEN);
+            directions.put(payment.getPaymentId(), source && destination ? "SELF_TRANSFER"
+                    : source ? "OUTGOING" : "INCOMING");
+        }
+        return directions;
     }
 
     @Transactional(readOnly = true)
