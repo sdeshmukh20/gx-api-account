@@ -19,23 +19,13 @@ databaseChangeLog:
                   constraints:
                     nullable: false
               - column:
-                  name: beneficiary_name
-                  type: varchar(255)
-                  constraints:
-                    nullable: false
-              - column:
-                  name: account_holder_name
-                  type: varchar(255)
-                  constraints:
-                    nullable: false
-              - column:
                   name: account_number
                   type: varchar(12)
                   constraints:
                     nullable: false
               - column:
                   name: ifsc
-                  type: varchar(11)
+                  type: varchar(4)
                   constraints:
                     nullable: false
               - column:

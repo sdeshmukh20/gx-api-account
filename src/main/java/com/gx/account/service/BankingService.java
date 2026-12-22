@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import org.slf4j.MDC;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.util.*;
 
@@ -24,18 +26,28 @@ public class BankingService {
     private final BeneficiaryRepository beneficiaries;
     private final AuditRecordRepository auditRecords;
     private final IfscCodeRepository ifscCodes;
+    private final PaymentRepository payments;
     private final SecureRandom random = new SecureRandom();
     private final CustomerIdentityClient identityClient;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public BankingService(BankCustomerRepository customers, AccountRepository accounts,
                           BeneficiaryRepository beneficiaries, AuditRecordRepository auditRecords,
-                          IfscCodeRepository ifscCodes, CustomerIdentityClient identityClient) {
+                          IfscCodeRepository ifscCodes, CustomerIdentityClient identityClient,
+                          PaymentRepository payments) {
         this.customers = customers;
         this.accounts = accounts;
         this.beneficiaries = beneficiaries;
         this.auditRecords = auditRecords;
         this.ifscCodes = ifscCodes;
+        this.payments = payments;
         this.identityClient = identityClient;
+    }
+
+    public BankingService(BankCustomerRepository customers, AccountRepository accounts,
+                          BeneficiaryRepository beneficiaries, AuditRecordRepository auditRecords,
+                          IfscCodeRepository ifscCodes, CustomerIdentityClient identityClient) {
+        this(customers, accounts, beneficiaries, auditRecords, ifscCodes, identityClient, null);
     }
 
     private Jwt jwt(Authentication authentication) {
@@ -142,18 +154,11 @@ public class BankingService {
     }
 
     @Transactional
-    public BeneficiaryEntity addBeneficiary(Authentication authentication, String beneficiaryName,
-                                             String accountHolderName, String accountNumber,
+    public BeneficiaryEntity addBeneficiary(Authentication authentication, String accountNumber,
                                              String ifsc, String nickname) {
         requireRole(authentication, "CUSTOMER");
         String owner = subject(authentication);
         requireUnlockedCustomer(owner);
-        if (beneficiaryName == null || beneficiaryName.isBlank()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "beneficiaryName", "Beneficiary name is required.");
-        }
-        if (accountHolderName == null || accountHolderName.isBlank()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "accountHolderName", "Account holder name is required.");
-        }
         if (nickname == null || nickname.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "nickname", "Nickname is required.");
         }
@@ -176,8 +181,7 @@ public class BankingService {
         if (beneficiaries.findByOwnerSubjectIdAndAccountNumber(owner, accountNumber).isPresent()) {
             throw new BusinessException(ErrorCode.CONFLICT, "accountNumber", "This account number is already added as a beneficiary.");
         }
-        BeneficiaryEntity saved = beneficiaries.save(new BeneficiaryEntity(owner, beneficiaryName, accountHolderName,
-                accountNumber, ifsc, nickname));
+        BeneficiaryEntity saved = beneficiaries.save(new BeneficiaryEntity(owner, accountNumber, ifsc, nickname));
         auditRecords.save(new AuditRecord(owner, accountNumber, "BENEFICIARY_ADD", "Customer beneficiary addition", MDC.get("request-id")));
         return saved;
     }
@@ -278,4 +282,105 @@ public class BankingService {
         requireRole(authentication, "ADMIN");
         return accounts.findByCustomerSubjectId(subjectId);
     }
+
+    @Transactional
+    public PaymentEntity createPayment(Authentication authentication, String sourceAccountNumber,
+                                       String destinationAccountNumber, String destinationIfscCode,
+                                       BigDecimal amount) {
+        requireRole(authentication, "CUSTOMER");
+        String owner = subject(authentication);
+        requireUnlockedCustomer(owner);
+
+        if (sourceAccountNumber == null || !sourceAccountNumber.matches("^[0-9]{12}$")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "sourceAccountNumber",
+                    "Source account number must contain exactly 12 digits.");
+        }
+        if (destinationAccountNumber == null || !destinationAccountNumber.matches("^[0-9]{12}$")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "destinationAccountNumber",
+                    "Destination account number must contain exactly 12 digits.");
+        }
+        if (destinationIfscCode == null || !destinationIfscCode.matches("^[A-Z]{4}$")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "destinationIfscCode",
+                    "Destination IFSC code must contain exactly four uppercase letters.");
+        }
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "amount", "Payment amount must be greater than zero.");
+        }
+
+        AccountEntity source = accounts.findLockedByAccountNumber(sourceAccountNumber).orElseThrow(
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "sourceAccountNumber",
+                        "Source account does not exist."));
+        if (!owner.equals(source.getCustomerSubjectId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "sourceAccountNumber",
+                    "The source account is not owned by the authenticated customer.");
+        }
+        if (source.getStatus() == AccountStatus.FROZEN) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "sourceAccountNumber", "The source account is frozen.");
+        }
+
+        AccountEntity destination = accounts.findLockedByAccountNumber(destinationAccountNumber).orElseThrow(
+                () -> new BusinessException(ErrorCode.NOT_FOUND, "destinationAccountNumber",
+                        "Destination account does not exist."));
+        if (!destinationIfscCode.equals(destination.getIfscCode())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "destinationIfscCode",
+                    "The destination account number and IFSC code do not match.");
+        }
+        if (destination.getStatus() == AccountStatus.FROZEN) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "destinationAccountNumber",
+                    "The destination account is frozen.");
+        }
+
+        BigDecimal normalizedAmount = amount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal remainingBalance = source.getBalance().subtract(normalizedAmount);
+        if (remainingBalance.compareTo(new BigDecimal("100.00")) < 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "amount",
+                    "Payment would reduce the source account below the minimum INR 100 balance.");
+        }
+
+        source.debit(normalizedAmount);
+        destination.credit(normalizedAmount);
+        accounts.save(source);
+        accounts.save(destination);
+
+        PaymentEntity payment = payments.save(new PaymentEntity(
+                UUID.randomUUID().toString(), owner, sourceAccountNumber,
+                destinationAccountNumber, destinationIfscCode, normalizedAmount));
+        auditRecords.save(new AuditRecord(owner, sourceAccountNumber, "PAYMENT_CREATE",
+                "Customer payment transfer", MDC.get("request-id")));
+        return payment;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PaymentEntity> getCustomerPayments(Authentication authentication) {
+        requireRole(authentication, "CUSTOMER");
+        String owner = subject(authentication);
+        requireUnlockedCustomer(owner);
+        return payments.findByOwnerSubjectIdOrderByCreatedAtDesc(owner);
+    }
+
+    @Transactional(readOnly = true)
+    public AdminDashboardData getAdminDashboard(Authentication authentication) {
+        requireRole(authentication, "ADMIN");
+        List<AccountEntity> allAccounts = accounts.findAll();
+        Map<String, Integer> countByIfsc = new HashMap<>();
+        for (AccountEntity account : allAccounts) {
+            String ifsc = account.getIfscCode() == null ? "" : account.getIfscCode();
+            countByIfsc.merge(ifsc, 1, Integer::sum);
+        }
+        List<IfscDashboardItem> ifscCounts = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : countByIfsc.entrySet()) {
+            if (entry.getKey().isBlank()) continue;
+            IfscCodeEntity ifsc = ifscCodes.findById(entry.getKey()).orElse(null);
+            ifscCounts.add(new IfscDashboardItem(
+                    entry.getKey(),
+                    ifsc == null ? "" : ifsc.getCity(),
+                    ifsc == null ? "" : ifsc.getState(),
+                    entry.getValue()));
+        }
+        ifscCounts.sort(Comparator.comparing(IfscDashboardItem::ifscCode));
+        return new AdminDashboardData(customers.count(), allAccounts.size(), ifscCounts);
+    }
+
+    public record IfscDashboardItem(String ifscCode, String city, String state, int accountCount) {}
+    public record AdminDashboardData(long totalCustomers, int totalAccounts, List<IfscDashboardItem> ifscCounts) {}
 }

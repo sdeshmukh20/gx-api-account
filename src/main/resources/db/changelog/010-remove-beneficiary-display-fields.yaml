@@ -1,0 +1,25 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-remove-beneficiary-name
+      author: gx-ai-sdlc
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: beneficiaries
+            columnName: beneficiary_name
+      changes:
+        - dropColumn:
+            tableName: beneficiaries
+            columnName: beneficiary_name
+  - changeSet:
+      id: 010-remove-beneficiary-account-holder-name
+      author: gx-ai-sdlc
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: beneficiaries
+            columnName: account_holder_name
+      changes:
+        - dropColumn:
+            tableName: beneficiaries
+            columnName: account_holder_name
