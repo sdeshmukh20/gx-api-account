@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -34,22 +35,26 @@ public class PaymentsController implements PaymentsApi {
                 request.getDestinationAccountNumber(),
                 request.getDestinationIfscCode(),
                 BigDecimal.valueOf(request.getAmount()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(toContract(entity));
+        String direction = bankingService.getPaymentDirections(
+            SecurityContextHolder.getContext().getAuthentication(), List.of(entity)).get(entity.getPaymentId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(toContract(entity, direction));
     }
 
     @Override
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<List<Payment>> getCustomerPayments() {
-        List<Payment> result = bankingService.getCustomerPayments(
-                        SecurityContextHolder.getContext().getAuthentication())
-                .stream()
-                .map(PaymentsController::toContract)
+        List<PaymentEntity> transactions = bankingService.getCustomerPayments(
+            SecurityContextHolder.getContext().getAuthentication());
+        Map<String, String> directions = bankingService.getPaymentDirections(
+            SecurityContextHolder.getContext().getAuthentication(), transactions);
+        List<Payment> result = transactions.stream()
+            .map(entity -> toContract(entity, directions.get(entity.getPaymentId())))
                 .toList();
         return ResponseEntity.ok(result);
     }
 
-    private static Payment toContract(PaymentEntity entity) {
-        return new Payment(
+    private static Payment toContract(PaymentEntity entity, String direction) {
+        Payment payment = new Payment(
                 UUID.fromString(entity.getPaymentId()),
                 entity.getSourceAccountNumber(),
                 entity.getDestinationAccountNumber(),
@@ -58,5 +63,7 @@ public class PaymentsController implements PaymentsApi {
                 Payment.CurrencyEnum.INR,
                 Payment.StatusEnum.COMPLETED,
                 OffsetDateTime.ofInstant(entity.getCreatedAt(), ZoneOffset.UTC));
+            payment.setDirection(Payment.DirectionEnum.fromValue(direction));
+            return payment;
     }
 }
