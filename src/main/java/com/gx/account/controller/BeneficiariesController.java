@@ -30,8 +30,7 @@ public class BeneficiariesController implements BeneficiariesApi {
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<Beneficiary> addBeneficiary(CreateBeneficiaryRequest request) {
         BeneficiaryEntity entity = bankingService.addBeneficiary(authentication(),
-                request.getBeneficiaryName(), request.getAccountHolderName(), request.getAccountNumber(),
-                request.getIfscCode(), request.getNickname());
+                request.getAccountNumber(), request.getIfscCode(), request.getNickname());
         return ResponseEntity.status(HttpStatus.CREATED).body(toContract(entity));
     }
 
@@ -44,7 +43,6 @@ public class BeneficiariesController implements BeneficiariesApi {
     }
 
     private static Beneficiary toContract(BeneficiaryEntity entity) {
-        return new Beneficiary(entity.getBeneficiaryName(), entity.getAccountHolderName(),
-                entity.getAccountNumber(), entity.getIfscCode(), entity.getNickname());
+        return new Beneficiary(entity.getAccountNumber(), entity.getIfscCode(), entity.getNickname());
     }
 }

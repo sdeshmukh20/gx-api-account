@@ -17,3 +17,5 @@ databaseChangeLog:
       file: db/changelog/008-migrate-beneficiary-ifsc-codes.yaml
   - include:
       file: db/changelog/009-create-payments.yaml
+  - include:
+      file: db/changelog/010-remove-beneficiary-display-fields.yaml

@@ -154,18 +154,11 @@ public class BankingService {
     }
 
     @Transactional
-    public BeneficiaryEntity addBeneficiary(Authentication authentication, String beneficiaryName,
-                                             String accountHolderName, String accountNumber,
+    public BeneficiaryEntity addBeneficiary(Authentication authentication, String accountNumber,
                                              String ifsc, String nickname) {
         requireRole(authentication, "CUSTOMER");
         String owner = subject(authentication);
         requireUnlockedCustomer(owner);
-        if (beneficiaryName == null || beneficiaryName.isBlank()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "beneficiaryName", "Beneficiary name is required.");
-        }
-        if (accountHolderName == null || accountHolderName.isBlank()) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "accountHolderName", "Account holder name is required.");
-        }
         if (nickname == null || nickname.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "nickname", "Nickname is required.");
         }
@@ -188,8 +181,7 @@ public class BankingService {
         if (beneficiaries.findByOwnerSubjectIdAndAccountNumber(owner, accountNumber).isPresent()) {
             throw new BusinessException(ErrorCode.CONFLICT, "accountNumber", "This account number is already added as a beneficiary.");
         }
-        BeneficiaryEntity saved = beneficiaries.save(new BeneficiaryEntity(owner, beneficiaryName, accountHolderName,
-                accountNumber, ifsc, nickname));
+        BeneficiaryEntity saved = beneficiaries.save(new BeneficiaryEntity(owner, accountNumber, ifsc, nickname));
         auditRecords.save(new AuditRecord(owner, accountNumber, "BENEFICIARY_ADD", "Customer beneficiary addition", MDC.get("request-id")));
         return saved;
     }

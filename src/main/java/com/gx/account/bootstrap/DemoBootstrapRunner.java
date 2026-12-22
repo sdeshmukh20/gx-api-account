@@ -52,8 +52,7 @@ public class DemoBootstrapRunner implements ApplicationRunner {
                 String owner = (String) row.get("ownerSubjectId");
                 String accountNumber = (String) row.get("accountNumber");
                 if (beneficiaries.findByOwnerSubjectIdAndAccountNumber(owner, accountNumber).isEmpty()) {
-                    beneficiaries.save(new BeneficiaryEntity(owner, (String) row.get("beneficiaryName"),
-                            (String) row.get("accountHolderName"), accountNumber,
+                    beneficiaries.save(new BeneficiaryEntity(owner, accountNumber,
                             (String) row.get("ifsc"), (String) row.get("nickname")));
                 }
             }

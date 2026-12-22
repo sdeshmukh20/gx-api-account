@@ -91,7 +91,7 @@ class BankingServiceTest {
 
         BusinessException error = assertThrows(BusinessException.class,
                 () -> service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
-                        "Payee", "Holder", "123", "MUMB", "Home"));
+                        "123", "MUMB", "Home"));
         assertEquals(ErrorCode.VALIDATION_FAILED, error.getErrorCode());
     }
 
@@ -174,7 +174,7 @@ class BankingServiceTest {
 
         BeneficiaryEntity beneficiary = service.addBeneficiary(
                 authentication("customer-1", "CUSTOMER"),
-                "Self account", "Customer One", "123456789012", "MUMB", "Primary");
+                "123456789012", "MUMB", "Primary");
 
         assertEquals("customer-1", beneficiary.getOwnerSubjectId());
         assertEquals("123456789012", beneficiary.getAccountNumber());
@@ -194,7 +194,7 @@ class BankingServiceTest {
 
         BeneficiaryEntity beneficiary = service.addBeneficiary(
                 authentication("customer-1", "CUSTOMER"),
-                "Cross account", "Customer Two", "517777548146", "AHMD", "Shared");
+                "517777548146", "AHMD", "Shared");
 
         assertEquals("customer-1", beneficiary.getOwnerSubjectId());
         assertEquals("517777548146", beneficiary.getAccountNumber());
