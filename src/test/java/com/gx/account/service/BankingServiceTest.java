@@ -27,6 +27,7 @@ class BankingServiceTest {
     private AuditRecordRepository audits;
     private CustomerIdentityClient identityClient;
     private IfscCodeRepository ifscCodes;
+    private PaymentRepository payments;
     private BankingService service;
 
     @BeforeEach
@@ -37,8 +38,9 @@ class BankingServiceTest {
         audits = mock(AuditRecordRepository.class);
         identityClient = mock(CustomerIdentityClient.class);
         ifscCodes = mock(IfscCodeRepository.class);
+        payments = mock(PaymentRepository.class);
         when(ifscCodes.findById("MUMB")).thenReturn(Optional.of(new IfscCodeEntity("MUMB", "Mumbai", "Maharashtra")));
-        service = new BankingService(customers, accounts, beneficiaries, audits, ifscCodes, identityClient);
+        service = new BankingService(customers, accounts, beneficiaries, audits, ifscCodes, payments, identityClient);
     }
 
     private JwtAuthenticationToken authentication(String subject, String role) {
@@ -88,7 +90,7 @@ class BankingServiceTest {
 
         BusinessException error = assertThrows(BusinessException.class,
                 () -> service.addBeneficiary(authentication("customer-1", "CUSTOMER"),
-                        "Payee", "Holder", "123", "MUMB", "Home"));
+                        "123", "MUMB", "Home"));
         assertEquals(ErrorCode.VALIDATION_FAILED, error.getErrorCode());
     }
 
